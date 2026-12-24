@@ -6,6 +6,33 @@ langsung masuk inbox-nya. Ada layar **Semua Inbox** gabungan semua
 akun dengan label akun tujuan, supaya kode OTP masuk ke akun mana
 pun langsung kelihatan, lengkap tombol **Salin OTP** sekali tap.
 
+## Gmailpisu + Gmailpisu 2 (dua aplikasi berdampingan)
+
+Ada dua aplikasi Android yang bisa diinstall berdampingan di HP
+yang sama, seperti Musepisu 1 & 2:
+
+- **Gmailpisu** — package `com.mrunited.gmailpisu`, ikon amplop biasa.
+- **Gmailpisu 2** — package `com.mrunited.gmailpisu2`, nama
+  "Gmailpisu 2", ikon amplop dengan badge angka **2** merah muda.
+
+Package berbeda = **data akun terpisah sendiri-sendiri**. Menambah
+atau menghapus akun di Gmailpisu 2 tidak mengubah apa pun di
+Gmailpisu 1, dan update salah satu tidak menimpa yang lain.
+Cocok untuk tes tanpa mengganggu aplikasi utama.
+
+**File backup-nya sama persis.** Kedua aplikasi memakai kode yang
+sama (`src/main`, termasuk format backup di `data/Crypto.kt`);
+flavor kedua hanya beda package, nama, dan ikon. Jadi backup yang
+diexport dari Gmailpisu 1 bisa diimport ke Gmailpisu 2, dari
+Gmailpisu 2 ke Gmailpisu 1, dan keduanya juga bisa saling import
+dengan Gmailpisu Desktop. Password backup-nya tetap password yang
+dibuat saat export.
+
+Cara install keduanya: download dua artifact dari GitHub Actions
+(`Gmailpisu-release-apk` dan `Gmailpisu2-release-apk`), unzip,
+install kedua APK-nya. Di layar HP akan ada dua ikon: Gmailpisu
+dan Gmailpisu 2 (badge 2).
+
 ## Cara masuk akun
 
 Tidak ada halaman login Google dan password utama tidak pernah
@@ -33,9 +60,11 @@ Panduan tes satu akun langkah demi langkah:
 
 ## Struktur repo
 
-- Root repo ini: aplikasi Android (Kotlin + Compose, Angus Mail).
-  APK dibangun GitHub Actions (`.github/workflows/main.yml`,
-  artifact `Gmailpisu-release-apk`).
+- Root repo ini: aplikasi Android (Kotlin + Compose, Angus Mail),
+  dua flavor `gmailpisu` + `gmailpisu2`. APK dibangun GitHub
+  Actions (`.github/workflows/main.yml`, artifact
+  `Gmailpisu-release-apk` + `Gmailpisu2-release-apk`; teks
+  workflow dua APK ada di `docs/WORKFLOW-DUA-APK.txt`).
 - `shared/SPEC.md`: spesifikasi bersama Android + desktop,
   termasuk format backup.
 - `docs/`: panduan tes.

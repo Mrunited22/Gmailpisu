@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M22,32h64a6,6 0,0 1,6 6v32a6,6 0,0 1,-6 6H22a6,6 0,0 1,-6 -6V38a6,6 0,0 1,6 -6z" />
+    <path android:fillColor="#7FB6E8"
+        android:pathData="M16,38l38,27 38,-27v-2a4,4 0,0 0,-4 -4H20a4,4 0,0 0,-4 4z" />
+    <path android:fillColor="#F2A65A"
+        android:pathData="M54,65L16,38v32a6,6 0,0 0,6 6h64a6,6 0,0 0,6 -6V38z" />
+    <!-- Badge angka 2: penanda aplikasi kedua -->
+    <path android:fillColor="#E85D75"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3"
+        android:pathData="M78,61a17,17 0,1 0,0.001 0z" />
+    <path android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF" android:strokeWidth="4.5"
+        android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M71,72C71,67 76,64 80,67C84,70 83,75 79,79L70,87L87,87" />
+</vector>

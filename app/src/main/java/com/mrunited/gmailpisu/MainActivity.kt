@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -197,7 +198,7 @@ private fun GmailpisuApp(store: Store) {
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text("Gmailpisu", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
+        Text(stringResource(R.string.app_name), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(
             "Semua Gmail kamu, satu aplikasi. Versi IMAP 1.0.0",
             fontSize = 14.sp, color = Ink
@@ -904,9 +905,9 @@ private fun BackupScreen(
                     "terenkripsi password buatanmu. Siapa pun yang dapat file " +
                     "dan passwordnya bisa membaca emailmu. Simpan file dan " +
                     "password di tempat berbeda. Lupa password = file tidak " +
-                    "bisa dibuka.\n\nFormat file sama persis dengan Gmailpisu " +
-                    "Desktop: backup dari HP bisa diimport di desktop, dan " +
-                    "sebaliknya.",
+                    "bisa dibuka.\n\nFormat file sama persis di Gmailpisu, " +
+                    "Gmailpisu 2, dan Gmailpisu Desktop: backup dari satu " +
+                    "aplikasi bisa diimport ke aplikasi lainnya.",
                 modifier = Modifier.padding(14.dp)
             )
         }

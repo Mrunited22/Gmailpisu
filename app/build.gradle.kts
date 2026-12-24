@@ -15,6 +15,24 @@ android {
         versionName = "1.0.0"
     }
 
+    // Dua aplikasi berdampingan di HP yang sama, seperti Musepisu 1 & 2:
+    // package berbeda = data akun terpisah sendiri-sendiri.
+    // Semua kode (termasuk format backup di data/Crypto.kt) ada di
+    // src/main dan dipakai bersama kedua flavor, jadi file backup
+    // Gmailpisu 1 bisa diimport ke Gmailpisu 2 dan sebaliknya,
+    // juga ke desktop. Flavor 2 hanya beda package, nama, dan ikon.
+    flavorDimensions += "app"
+    productFlavors {
+        create("gmailpisu") {
+            dimension = "app"
+            applicationId = "com.mrunited.gmailpisu"
+        }
+        create("gmailpisu2") {
+            dimension = "app"
+            applicationId = "com.mrunited.gmailpisu2"
+        }
+    }
+
     buildTypes {
         release {
             // Minify dimatikan: Angus Mail menemukan provider IMAP/SMTP
