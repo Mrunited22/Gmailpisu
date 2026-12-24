@@ -1,4 +1,4 @@
-name: Build Gmailpisu APK
+name: Build Gmailpisu + Gmailpisu 2 APK
 
 on:
   push:
@@ -28,12 +28,19 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Release APK
-        run: gradle assembleRelease --no-daemon
+      - name: Build Release APKs (Gmailpisu + Gmailpisu 2)
+        run: gradle assembleGmailpisuRelease assembleGmailpisu2Release --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload Gmailpisu APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: Gmailpisu-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          path: app/build/outputs/apk/gmailpisu/release/app-gmailpisu-release.apk
+          if-no-files-found: error
+
+      - name: Upload Gmailpisu 2 APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gmailpisu2-release-apk
+          path: app/build/outputs/apk/gmailpisu2/release/app-gmailpisu2-release.apk
           if-no-files-found: error
