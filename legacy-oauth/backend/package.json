@@ -1,0 +1,1 @@
+{"engines":{"node":">=20"},"name":"gmailpisu-auth-backend","private":true,"scripts":{"deploy":"npx wrangler deploy","dev":"npx wrangler dev","test":"node --test"},"type":"module","version":"0.1.0"}

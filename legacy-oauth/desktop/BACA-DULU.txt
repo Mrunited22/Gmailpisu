@@ -1,0 +1,15 @@
+Gmailpisu Desktop v0.1.0
+========================
+
+1. Jalankan Gmailpisu.exe. Bila SmartScreen muncul (aplikasi belum
+   ditandatangani): klik "More info" lalu "Run anyway".
+2. Buka Pengaturan, isi Backend URL, klik "Tes backend".
+   Atau langsung Import backup dari HP/desktop lain.
+3. Klik + Akun, setujui izin di browser, kembali otomatis ke aplikasi.
+4. Setelah akun masuk, klik Export backup dan simpan file + password
+   di tempat berbeda. File itu kunci emailmu.
+5. Data lokal ada di %LOCALAPPDATA%\GmailpisuDesktop dan tidak dihapus
+   saat uninstall/update.
+
+Catatan: restore langsung hanya selama refresh token Google masih
+berlaku. Cek token berkala dan export backup terbaru.

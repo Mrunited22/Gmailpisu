@@ -11,14 +11,18 @@ android {
         applicationId = "com.mrunited.gmailpisu"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // Minify dimatikan: Angus Mail menemukan provider IMAP/SMTP
+            // lewat META-INF/services + refleksi; R8 berisiko membuangnya
+            // dan aplikasi gagal login. Ukuran sedikit lebih besar,
+            // jauh lebih aman untuk pemakaian pribadi.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -34,16 +38,26 @@ android {
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     composeOptions { kotlinCompilerExtensionVersion = "1.5.14" }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.pickFirsts += "META-INF/LICENSE.md"
+        resources.pickFirsts += "META-INF/NOTICE.md"
+    }
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.browser:browser:1.8.0")
     implementation(platform("androidx.compose:compose-bom:2024.06.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Angus Mail: implementasi Jakarta Mail (IMAP/SMTP), lisensi EPL-2.0,
+    // jalan di Android API 19+. Login App Password, bukan OAuth.
+    implementation("jakarta.mail:jakarta.mail-api:2.1.3")
+    implementation("org.eclipse.angus:jakarta.mail:2.0.5")
+    implementation("jakarta.activation:jakarta.activation-api:2.1.3")
+    implementation("org.eclipse.angus:angus-activation:2.0.3")
 }

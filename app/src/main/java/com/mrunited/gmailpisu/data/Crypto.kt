@@ -6,27 +6,29 @@ import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Instant
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import javax.crypto.Mac
+import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
+/**
+ * Enkripsi lokal (Android Keystore) dan format backup bersama
+ * Android + Desktop (lihat shared/SPEC.md):
+ * amplop JSON, PBKDF2-HMAC-SHA256 210.000 iterasi, salt 16 byte,
+ * AES-256-GCM nonce 12 byte, ciphertext+tag base64.
+ * Isi backup versi 2: daftar akun + App Password.
+ */
 object Crypto {
     private const val KEY_ALIAS = "gmailpisu_state_key_v1"
+    const val BACKUP_ITERATIONS = 210000
+    const val MIN_PASSWORD_LENGTH = 8
     private val random = SecureRandom()
 
     fun randomBytes(count: Int): ByteArray = ByteArray(count).also { random.nextBytes(it) }
-
-    fun base64Url(bytes: ByteArray): String =
-        Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-
-    fun sha256Base64Url(text: String): String =
-        base64Url(MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)))
 
     private fun keystoreKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -45,7 +47,7 @@ object Crypto {
         return generator.generateKey()
     }
 
-    /** Returns IV (12 byte) + ciphertext. */
+    /** Hasil: IV (12 byte) + ciphertext. */
     fun encryptLocal(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
@@ -79,14 +81,17 @@ object Crypto {
     }
 
     fun exportBackup(state: AppState, password: String): String {
-        require(password.length >= 8) { "Password backup minimal 8 karakter" }
+        require(password.length >= MIN_PASSWORD_LENGTH) {
+            "Password backup minimal $MIN_PASSWORD_LENGTH karakter"
+        }
         val now = Instant.now().toString()
         val plain = JSONObject().apply {
             put("format", "gmailpisu-backup")
-            put("version", 1)
+            put("version", 2)
             put("exported_at", now)
-            put("backend_url", state.backendUrl)
-            put("accounts", JSONArray().apply { state.accounts.forEach { put(it.toJson()) } })
+            put("accounts", JSONArray().apply {
+                state.accounts.sortedBy { it.sortOrder }.forEach { put(it.toJson()) }
+            })
             put("settings", JSONObject().apply {
                 put("unified_inbox", state.settings.unifiedInbox)
                 put("block_remote_images", state.settings.blockRemoteImages)
@@ -98,7 +103,7 @@ object Crypto {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.ENCRYPT_MODE,
-            deriveKey(password, salt, 210000),
+            deriveKey(password, salt, BACKUP_ITERATIONS),
             GCMParameterSpec(128, nonce)
         )
         val ciphertext = cipher.doFinal(plain)
@@ -108,7 +113,7 @@ object Crypto {
             put("created_at", now)
             put("kdf", JSONObject().apply {
                 put("name", "PBKDF2-HMAC-SHA256")
-                put("iterations", 210000)
+                put("iterations", BACKUP_ITERATIONS)
                 put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
             })
             put("cipher", JSONObject().apply {
@@ -126,11 +131,17 @@ object Crypto {
             throw IllegalArgumentException("File backup tidak dikenal atau rusak")
         }
         if (root.optString("format") != "gmailpisu-backup-encrypted" || root.optInt("version") != 1) {
-            throw IllegalArgumentException("Format backup tidak dikenal. Gunakan file .gmailpisu-backup.json dari Gmailpisu.")
+            throw IllegalArgumentException(
+                "Format backup tidak dikenal. Gunakan file .gmailpisu-backup.json dari Gmailpisu."
+            )
         }
-        val kdf = root.optJSONObject("kdf") ?: throw IllegalArgumentException("File backup tidak lengkap")
-        val cipherObj = root.optJSONObject("cipher") ?: throw IllegalArgumentException("File backup tidak lengkap")
-        if (kdf.optString("name") != "PBKDF2-HMAC-SHA256" || cipherObj.optString("name") != "AES-256-GCM") {
+        val kdf = root.optJSONObject("kdf")
+            ?: throw IllegalArgumentException("File backup tidak lengkap")
+        val cipherObj = root.optJSONObject("cipher")
+            ?: throw IllegalArgumentException("File backup tidak lengkap")
+        if (kdf.optString("name") != "PBKDF2-HMAC-SHA256" ||
+            cipherObj.optString("name") != "AES-256-GCM"
+        ) {
             throw IllegalArgumentException("Metode enkripsi backup tidak dikenal")
         }
         val iterations = kdf.optInt("iterations", 0)
@@ -138,6 +149,9 @@ object Crypto {
         val salt = Base64.decode(kdf.optString("salt"), Base64.DEFAULT)
         val nonce = Base64.decode(cipherObj.optString("nonce"), Base64.DEFAULT)
         val ciphertext = Base64.decode(cipherObj.optString("ciphertext"), Base64.DEFAULT)
+        require(salt.size == 16 && nonce.size == 12 && ciphertext.size > 16) {
+            "File backup rusak"
+        }
         val plainBytes = try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(
@@ -150,22 +164,63 @@ object Crypto {
             throw IllegalArgumentException("Password backup salah atau file rusak")
         }
         val plain = JSONObject(String(plainBytes, Charsets.UTF_8))
-        if (plain.optString("format") != "gmailpisu-backup" || plain.optInt("version") != 1) {
+        if (plain.optString("format") != "gmailpisu-backup") {
             throw IllegalArgumentException("Isi backup tidak dikenal")
+        }
+        if (plain.optInt("version") == 1) {
+            throw IllegalArgumentException(
+                "Ini backup Gmailpisu versi lama (OAuth). " +
+                    "Versi IMAP memakai backup baru berisi App Password, " +
+                    "jadi tambahkan akun dulu lalu export backup baru."
+            )
+        }
+        if (plain.optInt("version") != 2) {
+            throw IllegalArgumentException("Versi isi backup tidak didukung aplikasi ini")
         }
         val arr = plain.optJSONArray("accounts") ?: JSONArray()
         val accounts = buildList {
             for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(Account.fromJson(it)) }
-        }.filter { it.email.isNotBlank() && it.refreshToken.isNotBlank() }
+        }.filter { it.email.isNotBlank() && it.appPassword.isNotBlank() }
         val s = plain.optJSONObject("settings") ?: JSONObject()
         return BackupPayload(
-            backendUrl = plain.optString("backend_url"),
             accounts = accounts,
             settings = AppSettings(
-                unifiedInbox = s.optBoolean("unified_inbox", false),
+                unifiedInbox = s.optBoolean("unified_inbox", true),
                 blockRemoteImages = s.optBoolean("block_remote_images", true)
             ),
             exportedAt = plain.optString("exported_at")
         )
+    }
+
+    /**
+     * Gabungkan hasil import ke state lokal. Default akun email yang sama
+     * mempertahankan App Password lokal; [replacePasswords] true mengganti
+     * dengan yang dari file (pilihan eksplisit pengguna).
+     */
+    fun merge(state: AppState, payload: BackupPayload, replacePasswords: Boolean): Pair<AppState, MergeResult> {
+        val accounts = state.accounts.toMutableList()
+        var added = 0
+        var kept = 0
+        var replaced = 0
+        for (incoming in payload.accounts) {
+            val idx = accounts.indexOfFirst { it.email.equals(incoming.email, ignoreCase = true) }
+            if (idx < 0) {
+                accounts.add(incoming.copy(sortOrder = accounts.size))
+                added++
+            } else if (replacePasswords) {
+                accounts[idx] = accounts[idx].copy(
+                    appPassword = incoming.appPassword,
+                    name = incoming.name.ifBlank { accounts[idx].name }
+                )
+                replaced++
+            } else {
+                kept++
+            }
+        }
+        val merged = state.copy(
+            accounts = accounts.sortedBy { it.sortOrder },
+            settings = if (state.accounts.isEmpty()) payload.settings else state.settings
+        )
+        return merged to MergeResult(added, kept, replaced)
     }
 }

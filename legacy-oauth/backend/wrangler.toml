@@ -1,0 +1,22 @@
+# Contoh konfigurasi Gmailpisu Auth.
+# Ganti nilai placeholder di bawah. JANGAN tulis client secret asli di file ini.
+
+name = "gmailpisu-auth"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+# Ganti dengan URL Worker final, tanpa garis miring di akhir.
+PUBLIC_BASE_URL = "https://gmailpisu-auth.GANTI-SUBDOMAIN.workers.dev"
+# Client ID bukan secret, tetapi tetap ganti dengan milik project Google kamu.
+GOOGLE_CLIENT_ID = "GANTI_DENGAN_GOOGLE_WEB_CLIENT_ID.apps.googleusercontent.com"
+
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+# Isi ID dari hasil: npx wrangler kv namespace create OAUTH_KV
+id = "GANTI_DENGAN_ID_KV"
+
+# Secret dimasukkan lewat terminal, bukan file ini:
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
+#   npx wrangler secret put CLAIM_ENCRYPTION_KEY

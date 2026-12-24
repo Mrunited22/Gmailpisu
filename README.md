@@ -1,32 +1,73 @@
-# Gmailpisu Mobile Android 0.1.0
+# Gmailpisu 1.0.0 — Gmail multi-akun via IMAP + App Password
 
-Aplikasi Gmail multi-akun native (Gmail API resmi, bukan WebView/cookie),
-package `com.mrunited.gmailpisu`, minSdk 26, target/compile SDK 34.
+Aplikasi Gmail multi-akun untuk HP Android + desktop Windows.
+Tampilan daftar akun seperti Musepisu: tambah akun, tap akun,
+langsung masuk inbox-nya. Ada layar **Semua Inbox** gabungan semua
+akun dengan label akun tujuan, supaya kode OTP masuk ke akun mana
+pun langsung kelihatan, lengkap tombol **Salin OTP** sekali tap.
 
-## Cara pakai singkat
+## Cara masuk akun
 
-1. Deploy backend Cloudflare Worker Gmailpisu dan isi URL-nya di
-   Pengaturan → Backend OAuth → Simpan & Tes Backend.
-2. Hubungkan akun Gmail lewat tombol "Hubungkan Akun Gmail"
-   (browser sistem/Custom Tab, deep link `gmailpisu://oauth`).
-3. Export backup terenkripsi dari Pengaturan. Import backup yang sama di
-   HP/desktop lain cukup dengan password backup, tanpa konfirmasi HP lama,
-   selama refresh token Google masih berlaku.
+Tidak ada halaman login Google dan password utama tidak pernah
+diminta. Tambah akun = isi alamat Gmail + **App Password** 16 digit
+(kunci khusus dari pengaturan Google, syaratnya Verifikasi 2
+Langkah aktif). Aplikasi mengetes koneksi IMAP sebelum menyimpan.
 
-## Build
+- Baca email: IMAP `imap.gmail.com:993` SSL, 50 email terakhir
+  per akun.
+- Kirim/balas email: SMTP `smtp.gmail.com:465` SSL, App Password
+  yang sama.
+- Semua Inbox refresh otomatis tiap 15 detik selama layarnya
+  terbuka; di luar itu tidak ada proses latar yang menguras baterai.
 
-APK dibangun lewat GitHub Actions (`.github/workflows/build.yml`,
-`gradle assembleRelease`, artifact `Gmailpisu-release-apk`).
-Release memakai debug signing untuk pengujian pribadi; ganti dengan
-keystore rilis sebelum distribusi publik.
+## Backup pindah HP/desktop
 
-## Keamanan
+Satu file backup terenkripsi password buatanmu (PBKDF2-HMAC-SHA256
+210.000 iterasi + AES-256-GCM) berisi daftar akun + App Password.
+Import di HP baru atau desktop = semua akun langsung aktif tanpa
+login Google dan tanpa konfirmasi HP lama. Format file sama persis
+antara Android dan desktop, lihat `shared/SPEC.md`.
 
-- Refresh token + setting sensitif terenkripsi AES-GCM dengan kunci
-  Android Keystore; `allowBackup=false`.
-- Backup bersama: PBKDF2-HMAC-SHA256 210.000 iterasi + AES-256-GCM,
-  format persis `shared/SPEC.md`.
-- Import default tidak menimpa token lokal akun yang sama.
-- Email HTML dirender dengan JavaScript mati dan gambar jarak jauh
-  diblokir secara default.
-- Access token hanya di memori, refresh otomatis + sekali retry 401.
+Panduan tes satu akun langkah demi langkah:
+`docs/PANDUAN-TES-SATU-AKUN.md`.
+
+## Struktur repo
+
+- Root repo ini: aplikasi Android (Kotlin + Compose, Angus Mail).
+  APK dibangun GitHub Actions (`.github/workflows/main.yml`,
+  artifact `Gmailpisu-release-apk`).
+- `shared/SPEC.md`: spesifikasi bersama Android + desktop,
+  termasuk format backup.
+- `docs/`: panduan tes.
+- `tools/uji-format-backup.js`: uji independen format backup +
+  deteksi OTP (Node, tanpa dependensi).
+- `legacy-oauth/`: versi lama 0.1.0 (OAuth/Gmail API + backend
+  Cloudflare Worker + desktop lama), disimpan sebagai cadangan.
+- Desktop Windows portable dibagikan lewat Google Drive, source-nya
+  tidak di repo ini (pola yang sama seperti versi sebelumnya).
+
+## Kenapa ganti dari OAuth ke IMAP?
+
+Versi 0.1.0 memakai Gmail API resmi + backend OAuth. Setup-nya
+berat (project Google Cloud, izin OAuth, deploy backend) dan
+modelnya tidak seperti aplikasi multi-akun yang diinginkan.
+Versi IMAP jauh lebih sederhana: tanpa backend, tanpa Google
+Cloud, cukup App Password per akun, dan backup-nya memulihkan
+semua akun di perangkat baru hanya dengan password backup.
+
+## Risiko yang harus diketahui
+
+- **File backup berisi kunci semua akun email.** Siapa pun yang
+  dapat file + password backupnya bisa membaca dan mengirim email
+  atas namamu. Simpan file dan password di tempat berbeda. Lupa
+  password backup = file tidak bisa dibuka.
+- **App Password harus dibuat selagi masih bisa masuk akun
+  Google**, dan mensyaratkan Verifikasi 2 Langkah aktif. Backup
+  codes Google tetap disiapkan sebagai jalan masuk akun.
+- **Google bisa suatu hari mematikan App Password.** Hari ini
+  masih bisa dibuat untuk akun biasa, tapi tidak ada jaminan
+  selamanya. Karena itu versi OAuth lama tidak dibuang, disimpan
+  di `legacy-oauth/` sebagai cadangan.
+- App Password jangan pernah dikirim lewat chat ke siapa pun.
+  Di aplikasi tersimpan terenkripsi (Android Keystore di HP,
+  DPAPI di desktop) dan tidak pernah ditulis ke log.

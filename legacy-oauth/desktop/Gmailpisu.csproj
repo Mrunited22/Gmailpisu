@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Gmailpisu</AssemblyName>
+    <RootNamespace>GmailpisuDesktop</RootNamespace>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Product>Gmailpisu Desktop</Product>
+    <Description>Gmailpisu Desktop v0.1.0 - Gmail multi-akun via Gmail API resmi, backup terenkripsi langsung masuk di HP/desktop lain</Description>
+    <SelfContained>true</SelfContained>
+    <ApplicationIcon>gmailpisu.ico</ApplicationIcon>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- Izinkan build dari Linux (cross-build) tanpa Windows SDK -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Folder Tests adalah proyek terpisah, jangan ikut compile -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**;publish\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
+  </ItemGroup>
+</Project>

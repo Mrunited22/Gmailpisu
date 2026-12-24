@@ -1,0 +1,5 @@
+# Salin menjadi .dev.vars untuk tes lokal. Jangan commit .dev.vars.
+GOOGLE_CLIENT_ID=GANTI_DENGAN_GOOGLE_WEB_CLIENT_ID.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GANTI_DENGAN_SECRET_LOKAL
+PUBLIC_BASE_URL=http://localhost:8787
+CLAIM_ENCRYPTION_KEY=GANTI_DENGAN_BASE64URL_32_BYTE
