@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,8 +66,15 @@ import com.mrunited.gmailpisu.ui.AccentBlue
 import com.mrunited.gmailpisu.ui.GmailpisuTheme
 import com.mrunited.gmailpisu.ui.Ink
 import com.mrunited.gmailpisu.ui.PastelBackground
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -116,8 +124,18 @@ private fun GmailpisuApp(store: Store) {
 
     var state by remember { mutableStateOf(store.load()) }
     var screen by remember { mutableStateOf<Screen>(Screen.Accounts) }
-    var messagesByAccount by remember { mutableStateOf<Map<String, List<MailMessage>>>(emptyMap()) }
+    // Tampilan terakhir dari cache langsung tampil; refresh jalan di belakang.
+    var messagesByAccount by remember {
+        mutableStateOf(
+            store.loadCache().filterKeys { id -> state.accounts.any { it.id == id } }
+        )
+    }
+    var hasMoreByAccount by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var lastRefreshByAccount by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var fetchCount by remember { mutableStateOf(store.loadFetchCount()) }
     var loading by remember { mutableStateOf(false) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var refreshingAll by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Account?>(null) }
@@ -129,24 +147,116 @@ private fun GmailpisuApp(store: Store) {
         store.save(newState)
     }
 
-    suspend fun refreshAccount(account: Account): String? {
+    // Gabung daftar baru ke daftar lama: cuplikan/OTP lama tidak hilang
+    // saat header baru tampil duluan.
+    fun mergeMessages(
+        old: List<MailMessage>,
+        incoming: List<MailMessage>
+    ): List<MailMessage> {
+        val oldByUid = old.associateBy { it.uid }
+        return incoming.map { msg ->
+            val prev = oldByUid[msg.uid]
+            if (prev == null) msg else msg.copy(
+                snippet = msg.snippet.ifBlank { prev.snippet },
+                textBody = msg.textBody.ifBlank { prev.textBody },
+                otpCode = msg.otpCode ?: prev.otpCode
+            )
+        }
+    }
+
+    /**
+     * Tarik halaman pertama satu akun, sejumlah pilihan user
+     * (1/2/3/5/10/20/50 email terakhir per akun, berlaku juga
+     * untuk Semua Inbox per akun).
+     * Header tampil duluan lewat onHeaders, cuplikan/OTP menyusul.
+     * Isi teks tidak pernah ditarik melebihi pilihan user.
+     */
+    suspend fun refreshAccount(account: Account, unified: Boolean = false): String? {
         return try {
-            val messages = ImapClient.fetchInbox(account)
-            messagesByAccount = messagesByAccount + (account.id to messages)
+            val page = ImapClient.fetchInboxPage(
+                account = account,
+                offset = 0,
+                pageSize = fetchCount,
+                bodyLimit = if (unified) {
+                    minOf(5, fetchCount)
+                } else {
+                    minOf(ImapClient.BODY_FOR_OTP, fetchCount)
+                },
+                onHeaders = { headers ->
+                    withContext(Dispatchers.Main) {
+                        val merged = mergeMessages(
+                            messagesByAccount[account.id] ?: emptyList(), headers
+                        )
+                        messagesByAccount = messagesByAccount + (account.id to merged)
+                    }
+                }
+            )
+            val merged = mergeMessages(
+                messagesByAccount[account.id] ?: emptyList(), page.messages
+            )
+            messagesByAccount = messagesByAccount + (account.id to merged)
+            if (!unified) {
+                hasMoreByAccount = hasMoreByAccount + (account.id to page.hasMore)
+            }
+            lastRefreshByAccount =
+                lastRefreshByAccount + (account.id to System.currentTimeMillis())
+            store.saveCache(messagesByAccount)
             null
         } catch (e: Exception) {
             e.message ?: "Gagal mengambil email ${account.email}"
         }
     }
 
+    /** "Muat lebih banyak": ambil email berikutnya yang lebih lama, sejumlah pilihan user. */
+    suspend fun loadMore(account: Account): String? {
+        if (loadingMore) return null
+        val current = messagesByAccount[account.id] ?: emptyList()
+        if (current.size >= ImapClient.MAX_MESSAGES) {
+            hasMoreByAccount = hasMoreByAccount + (account.id to false)
+            return null
+        }
+        loadingMore = true
+        return try {
+            val page = ImapClient.fetchInboxPage(
+                account = account,
+                offset = current.size,
+                pageSize = fetchCount,
+                bodyLimit = minOf(5, fetchCount)
+            )
+            val known = current.map { it.uid }.toSet()
+            val appended = current + page.messages.filter { it.uid !in known }
+            messagesByAccount = messagesByAccount + (account.id to appended)
+            hasMoreByAccount = hasMoreByAccount + (account.id to page.hasMore)
+            null
+        } catch (e: Exception) {
+            e.message ?: "Gagal mengambil email ${account.email}"
+        } finally {
+            loadingMore = false
+        }
+    }
+
+    fun changeFetchCount(count: Int) {
+        fetchCount = count
+        store.saveFetchCount(count)
+        status = "Ambil $count email terakhir per akun."
+    }
+
     suspend fun refreshAll() {
-        if (state.accounts.isEmpty()) return
+        if (state.accounts.isEmpty() || refreshingAll) return
+        refreshingAll = true
         loading = true
-        val errors = mutableListOf<String>()
-        for (account in state.accounts) {
-            refreshAccount(account)?.let { errors.add(it) }
+        // Akun ditarik paralel (maksimal 3 koneksi bersamaan) supaya
+        // Semua Inbox tidak menunggu akun satu per satu.
+        val gate = Semaphore(3)
+        val errors = coroutineScope {
+            state.accounts.map { account ->
+                async {
+                    gate.withPermit { refreshAccount(account, unified = true) }
+                }
+            }.awaitAll().filterNotNull()
         }
         loading = false
+        refreshingAll = false
         error = errors.joinToString("\n")
         if (errors.isEmpty()) status = "Inbox diperbarui ${formatDate(System.currentTimeMillis())}"
     }
@@ -200,14 +310,21 @@ private fun GmailpisuApp(store: Store) {
     ) {
         Text(stringResource(R.string.app_name), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(
-            "Semua Gmail kamu, satu aplikasi. Versi IMAP 1.0.0",
+            "Semua Gmail kamu, satu aplikasi. Versi IMAP 1.0.1",
             fontSize = 14.sp, color = Ink
         )
         Spacer(Modifier.height(8.dp))
         if (loading) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator()
-                Text("  Mengambil email...", color = Ink)
+                Text(
+                        if (messagesByAccount.isEmpty()) {
+                            "  Mengambil email..."
+                        } else {
+                            "  Menampilkan yang terakhir, mengambil yang baru..."
+                        },
+                        color = Ink
+                    )
             }
             Spacer(Modifier.height(8.dp))
         }
@@ -226,6 +343,8 @@ private fun GmailpisuApp(store: Store) {
             Screen.Accounts -> AccountsScreen(
                 state = state,
                 messagesByAccount = messagesByAccount,
+                fetchCount = fetchCount,
+                onFetchCountChange = { changeFetchCount(it) },
                 onOpenUnified = { screen = Screen.Unified },
                 onAddAccount = { screen = Screen.AddAccount() },
                 onBackup = { screen = Screen.Backup },
@@ -241,7 +360,7 @@ private fun GmailpisuApp(store: Store) {
                     .sortedByDescending { it.dateMillis }
                 MessageListScreen(
                     title = "Semua Inbox",
-                    subtitle = "Gabungan semua akun. Layar ini refresh otomatis tiap 15 detik.",
+                    subtitle = "$fetchCount email terbaru dari tiap akun, digabung urut tanggal. Refresh otomatis tiap 15 detik.",
                     messages = all,
                     showAccountLabel = true,
                     onBack = { screen = Screen.Accounts },
@@ -250,6 +369,11 @@ private fun GmailpisuApp(store: Store) {
                     onCopyOtp = { code ->
                         clipboard.setText(AnnotatedString(code))
                         status = "Kode OTP $code tersalin."
+                    },
+                    fetchCount = fetchCount,
+                    onFetchCountChange = { count ->
+                        changeFetchCount(count)
+                        scope.launch { refreshAll() }
                     }
                 )
             }
@@ -260,7 +384,10 @@ private fun GmailpisuApp(store: Store) {
                     screen = Screen.Accounts
                 } else {
                     LaunchedEffect(account.id) {
-                        if (messagesByAccount[account.id] == null) {
+                        val last = lastRefreshByAccount[account.id] ?: 0L
+                        if (messagesByAccount[account.id] == null ||
+                            System.currentTimeMillis() - last > 60_000
+                        ) {
                             loading = true
                             error = refreshAccount(account) ?: ""
                             loading = false
@@ -268,7 +395,7 @@ private fun GmailpisuApp(store: Store) {
                     }
                     MessageListScreen(
                         title = account.displayName,
-                        subtitle = account.email,
+                        subtitle = "${account.email} • ambil $fetchCount email terakhir",
                         messages = messagesByAccount[account.id] ?: emptyList(),
                         showAccountLabel = false,
                         onBack = { screen = Screen.Accounts },
@@ -286,6 +413,20 @@ private fun GmailpisuApp(store: Store) {
                         onCopyOtp = { code ->
                             clipboard.setText(AnnotatedString(code))
                             status = "Kode OTP $code tersalin."
+                        },
+                        fetchCount = fetchCount,
+                        onFetchCountChange = { count ->
+                            changeFetchCount(count)
+                            scope.launch {
+                                loading = true
+                                error = refreshAccount(account) ?: ""
+                                loading = false
+                            }
+                        },
+                        hasMore = hasMoreByAccount[account.id] ?: false,
+                        loadingMore = loadingMore,
+                        onLoadMore = {
+                            scope.launch { error = loadMore(account) ?: "" }
                         },
                         extraActions = {
                             OutlinedButton(onClick = { screen = Screen.Compose(account.id) }) {
@@ -373,6 +514,9 @@ private fun GmailpisuApp(store: Store) {
                 onImported = { newState, message ->
                     save(newState)
                     messagesByAccount = emptyMap()
+                    hasMoreByAccount = emptyMap()
+                    lastRefreshByAccount = emptyMap()
+                    store.clearCache()
                     importUri = null
                     status = message
                     error = ""
@@ -398,6 +542,7 @@ private fun GmailpisuApp(store: Store) {
                 TextButton(onClick = {
                     save(state.copy(accounts = state.accounts.filter { it.id != account.id }))
                     messagesByAccount = messagesByAccount - account.id
+                    store.saveCache(messagesByAccount)
                     deleteTarget = null
                     status = "Akun ${account.email} dihapus dari aplikasi."
                 }) { Text("Hapus") }
@@ -413,6 +558,8 @@ private fun GmailpisuApp(store: Store) {
 private fun AccountsScreen(
     state: AppState,
     messagesByAccount: Map<String, List<MailMessage>>,
+    fetchCount: Int,
+    onFetchCountChange: (Int) -> Unit,
     onOpenUnified: () -> Unit,
     onAddAccount: () -> Unit,
     onBackup: () -> Unit,
@@ -443,6 +590,12 @@ private fun AccountsScreen(
                     modifier = Modifier.weight(1f).height(52.dp)
                 ) { Text("Backup") }
             }
+        }
+        item {
+            FetchCountSelector(
+                fetchCount = fetchCount,
+                onFetchCountChange = onFetchCountChange
+            )
         }
         if (state.accounts.isEmpty()) {
             item {
@@ -497,6 +650,45 @@ private fun AccountsScreen(
     }
 }
 
+
+/**
+ * Pilihan jumlah email terakhir yang diambil per akun.
+ * User bebas memilih 1, 2, 3, 5, 10, 20, atau 50; tidak dipatok.
+ */
+@Composable
+private fun FetchCountSelector(
+    fetchCount: Int,
+    onFetchCountChange: (Int) -> Unit
+) {
+    Column {
+        Text(
+            "Ambil email terakhir per akun:",
+            fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (option in ImapClient.FETCH_OPTIONS) {
+                if (option == fetchCount) {
+                    Button(
+                        onClick = { onFetchCountChange(option) },
+                        modifier = Modifier.height(48.dp)
+                    ) { Text("$option", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                } else {
+                    OutlinedButton(
+                        onClick = { onFetchCountChange(option) },
+                        modifier = Modifier.height(48.dp)
+                    ) { Text("$option", fontSize = 16.sp) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun MessageListScreen(
     title: String,
@@ -507,6 +699,11 @@ private fun MessageListScreen(
     onRefresh: () -> Unit,
     onOpen: (MailMessage) -> Unit,
     onCopyOtp: (String) -> Unit,
+    fetchCount: Int = ImapClient.DEFAULT_FETCH_COUNT,
+    onFetchCountChange: (Int) -> Unit = {},
+    hasMore: Boolean = false,
+    loadingMore: Boolean = false,
+    onLoadMore: () -> Unit = {},
     extraActions: @Composable () -> Unit = {}
 ) {
     var query by remember { mutableStateOf("") }
@@ -524,6 +721,11 @@ private fun MessageListScreen(
         Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(subtitle, fontSize = 13.sp, color = Ink)
         Spacer(Modifier.height(8.dp))
+        FetchCountSelector(
+            fetchCount = fetchCount,
+            onFetchCountChange = onFetchCountChange
+        )
+        Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -534,7 +736,7 @@ private fun MessageListScreen(
         Spacer(Modifier.height(8.dp))
         if (filtered.isEmpty()) {
             Text(
-                "Belum ada email tampil. Tap Refresh untuk menarik 50 email terakhir.",
+                "Belum ada email tampil. Tap Refresh untuk menarik $fetchCount email terakhir.",
                 color = Ink
             )
         }
@@ -575,6 +777,33 @@ private fun MessageListScreen(
                             Button(onClick = { onCopyOtp(code) }) {
                                 Text("Salin OTP: $code")
                             }
+                        }
+                    }
+                }
+            }
+            if (hasMore && query.isBlank()) {
+                item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            "Menampilkan ${messages.size} email terbaru",
+                            fontSize = 13.sp, color = Ink
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onLoadMore,
+                            enabled = !loadingMore,
+                            modifier = Modifier.fillMaxWidth().height(52.dp)
+                        ) {
+                            Text(
+                                if (loadingMore) {
+                                    "Mengambil email lebih lama..."
+                                } else {
+                                    "Muat lebih banyak"
+                                }
+                            )
                         }
                     }
                 }

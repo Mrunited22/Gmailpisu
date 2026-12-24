@@ -29,8 +29,20 @@ import java.util.Properties
 object ImapClient {
     private const val IMAP_HOST = "imap.gmail.com"
     private const val SMTP_HOST = "smtp.gmail.com"
-    const val INBOX_LIMIT = 50
-    private const val BODY_FOR_OTP = 15
+    /**
+     * Pilihan jumlah email terakhir yang diambil per akun.
+     * User memilih sendiri di aplikasi; tidak dipatok.
+     */
+    val FETCH_OPTIONS = listOf(1, 2, 3, 5, 10, 20, 50)
+
+    /** Default awal kecil supaya pertama buka langsung ringan. */
+    const val DEFAULT_FETCH_COUNT = 5
+
+    /** Batas "Muat lebih banyak" per akun. */
+    const val MAX_MESSAGES = 100
+
+    /** Isi teks (cuplikan + deteksi OTP) maksimal untuk 10 email per tarikan. */
+    const val BODY_FOR_OTP = 10
 
     class MailException(message: String) : Exception(message)
 
@@ -74,61 +86,103 @@ object ImapClient {
         }
     }
 
+    /** Satu halaman inbox + info masih ada email lebih lama atau tidak. */
+    data class InboxPage(
+        val messages: List<MailMessage>,
+        val hasMore: Boolean,
+        val totalCount: Int
+    )
+
     /**
-     * Tarik [limit] email terakhir dari INBOX, terbaru dulu.
-     * Isi teks hanya ditarik untuk [BODY_FOR_OTP] email terbaru
-     * (untuk cuplikan + deteksi OTP) supaya ringan.
+     * Tarik satu halaman email, terbaru dulu.
+     *
+     * [offset] = berapa email terbaru yang dilewati (0 = halaman pertama,
+     * sejumlah pilihan user = halaman "Muat lebih banyak" berikutnya).
+     * [onHeaders] dipanggil begitu header (pengirim, subjek, tanggal)
+     * selesai ditarik batch, SEBELUM isi teks diambil, supaya daftar
+     * langsung tampil dan cuplikan/OTP menyusul.
+     * Isi teks hanya ditarik untuk maksimal [bodyLimit] email yang
+     * belum dibaca atau termasuk 3 terbaru (calon OTP), bukan semuanya.
+     * Satu koneksi, satu kali buka folder, fetch header batch.
      */
-    suspend fun fetchInbox(account: Account, limit: Int = INBOX_LIMIT): List<MailMessage> =
-        withContext(Dispatchers.IO) {
-            val store = connect(account)
+    suspend fun fetchInboxPage(
+        account: Account,
+        offset: Int = 0,
+        pageSize: Int = DEFAULT_FETCH_COUNT,
+        bodyLimit: Int = BODY_FOR_OTP,
+        onHeaders: (suspend (List<MailMessage>) -> Unit)? = null
+    ): InboxPage = withContext(Dispatchers.IO) {
+        val store = connect(account)
+        try {
+            val folder = store.getFolder("INBOX")
+            folder.open(Folder.READ_ONLY)
             try {
-                val folder = store.getFolder("INBOX")
-                folder.open(Folder.READ_ONLY)
-                try {
-                    val count = folder.messageCount
-                    if (count == 0) return@withContext emptyList()
-                    val start = maxOf(1, count - limit + 1)
-                    val messages = folder.getMessages(start, count)
-                    val profile = FetchProfile().apply {
-                        add(FetchProfile.Item.ENVELOPE)
-                        add(FetchProfile.Item.FLAGS)
-                        add(UIDFolder.FetchProfileItem.UID)
-                    }
-                    folder.fetch(messages, profile)
-                    val uidFolder = folder as UIDFolder
-                    messages.reversed().mapIndexed { index, msg ->
-                        val subject = msg.subject ?: "(tanpa subjek)"
-                        var text = ""
-                        if (index < BODY_FOR_OTP) {
-                            text = runCatching { extractBody(msg).first }.getOrDefault("")
-                        }
-                        MailMessage(
-                            accountId = account.id,
-                            accountEmail = account.email,
-                            uid = runCatching { uidFolder.getUID(msg) }.getOrDefault(0L),
-                            from = msg.from?.joinToString(", ") { it.toString() } ?: "",
-                            to = msg.getRecipients(Message.RecipientType.TO)
-                                ?.joinToString(", ") { it.toString() } ?: "",
-                            subject = subject,
+                val count = folder.messageCount
+                if (count == 0 || offset >= count) {
+                    return@withContext InboxPage(emptyList(), hasMore = false, totalCount = count)
+                }
+                val end = count - offset
+                val start = maxOf(1, end - pageSize + 1)
+                val messages = folder.getMessages(start, end)
+                val profile = FetchProfile().apply {
+                    add(FetchProfile.Item.ENVELOPE)
+                    add(FetchProfile.Item.FLAGS)
+                    add(UIDFolder.FetchProfileItem.UID)
+                }
+                folder.fetch(messages, profile)
+                val uidFolder = folder as UIDFolder
+                val ordered = messages.reversed()
+                fun headerOf(msg: Message): MailMessage {
+                    val subject = msg.subject ?: "(tanpa subjek)"
+                    return MailMessage(
+                        accountId = account.id,
+                        accountEmail = account.email,
+                        uid = runCatching { uidFolder.getUID(msg) }.getOrDefault(0L),
+                        from = msg.from?.joinToString(", ") { it.toString() } ?: "",
+                        to = msg.getRecipients(Message.RecipientType.TO)
+                            ?.joinToString(", ") { it.toString() } ?: "",
+                        subject = subject,
+                        dateMillis = msg.sentDate?.time ?: msg.receivedDate?.time ?: 0L,
+                        unread = !msg.isSet(Flags.Flag.SEEN),
+                        otpCode = Otp.detect(subject, "")
+                    )
+                }
+                val headers = ordered.map { headerOf(it) }
+                // Tampilkan daftar dulu; isi teks menyusul di bawah.
+                onHeaders?.invoke(headers)
+                var bodiesTaken = 0
+                val full = ordered.mapIndexed { index, msg ->
+                    val header = headers[index]
+                    val wantBody = bodyLimit > 0 && bodiesTaken < bodyLimit &&
+                        (header.unread || index < 3)
+                    if (!wantBody) {
+                        header
+                    } else {
+                        bodiesTaken++
+                        val text = runCatching { extractBody(msg).first }.getOrDefault("")
+                        header.copy(
                             snippet = Mime.snippetOf(text),
-                            dateMillis = msg.sentDate?.time ?: msg.receivedDate?.time ?: 0L,
-                            unread = !msg.isSet(Flags.Flag.SEEN),
                             textBody = text,
-                            otpCode = Otp.detect(subject, text)
+                            otpCode = Otp.detect(header.subject, text)
                         )
                     }
-                } finally {
-                    runCatching { folder.close(false) }
                 }
-            } catch (e: MailException) {
-                throw e
-            } catch (e: MessagingException) {
-                throw MailException("Gagal mengambil email: ${e.message ?: "kesalahan jaringan"}")
+                InboxPage(
+                    messages = full,
+                    hasMore = start > 1 && offset + full.size < MAX_MESSAGES,
+                    totalCount = count
+                )
             } finally {
-                runCatching { store.close() }
+                runCatching { folder.close(false) }
             }
+        } catch (e: MailException) {
+            throw e
+        } catch (e: MessagingException) {
+            throw MailException("Gagal mengambil email: ${e.message ?: "kesalahan jaringan"}")
+        } finally {
+            runCatching { store.close() }
         }
+    }
 
     /** Ambil isi lengkap satu email dan tandai sudah dibaca. */
     suspend fun fetchDetail(account: Account, summary: MailMessage): MailMessage =

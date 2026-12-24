@@ -1,4 +1,4 @@
-# Gmailpisu 1.0.0 — Gmail multi-akun via IMAP + App Password
+# Gmailpisu 1.0.1 — Gmail multi-akun via IMAP + App Password
 
 Aplikasi Gmail multi-akun untuk HP Android + desktop Windows.
 Tampilan daftar akun seperti Musepisu: tambah akun, tap akun,
@@ -40,12 +40,37 @@ diminta. Tambah akun = isi alamat Gmail + **App Password** 16 digit
 (kunci khusus dari pengaturan Google, syaratnya Verifikasi 2
 Langkah aktif). Aplikasi mengetes koneksi IMAP sebelum menyimpan.
 
-- Baca email: IMAP `imap.gmail.com:993` SSL, 50 email terakhir
-  per akun.
+- Baca email: IMAP `imap.gmail.com:993` SSL, jumlah email
+  terakhir per akun dipilih user (1/2/3/5/10/20/50, default 5),
+  tombol Muat lebih banyak untuk yang lebih lama.
 - Kirim/balas email: SMTP `smtp.gmail.com:465` SSL, App Password
   yang sama.
 - Semua Inbox refresh otomatis tiap 15 detik selama layarnya
   terbuka; di luar itu tidak ada proses latar yang menguras baterai.
+
+## Kecepatan ambil email (v1.0.1)
+
+Mengambil 50 email sekaligus terasa lama, jadi jumlahnya sekarang
+**dipilih sendiri oleh user, tidak dipatok**:
+
+- Pilihan **Ambil email terakhir per akun: 1 / 2 / 3 / 5 / 10 / 20 /
+  50**, tampil sebagai tombol pilihan di layar utama, inbox per
+  akun, dan Semua Inbox. Default awal **5** supaya pertama buka
+  langsung ringan; naikkan kapan pun. Pilihan tersimpan di
+  perangkat dan diingat antar buka aplikasi (tidak masuk file
+  backup, format backup tidak berubah).
+- Pilihan berlaku untuk inbox per akun dan Semua Inbox gabungan
+  (per akun). Email lebih lama diambil lewat tombol **Muat lebih
+  banyak** tanpa mengubah pengaturan.
+- Daftar tampil begitu header (pengirim, subjek, tanggal) sampai;
+  cuplikan dan deteksi OTP menyusul. Isi teks mengikuti pilihan
+  user dan tidak pernah ditarik melebihi pilihan itu (maksimal 10
+  per akun, Semua Inbox maksimal 5; pilih 1 berarti 1 email terbaru
+  lengkap dengan deteksi OTP-nya).
+- Akun di Semua Inbox ditarik paralel (maksimal 3 bersamaan).
+- Tampilan inbox terakhir disimpan sebagai cache terenkripsi di
+  perangkat (tanpa App Password), jadi membuka aplikasi lagi
+  langsung tampil sambil refresh jalan di belakang.
 
 ## Backup pindah HP/desktop
 
