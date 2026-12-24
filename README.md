@@ -95,8 +95,9 @@ Mengambil 50 email sekaligus terasa lama, jadi jumlahnya sekarang
 - **Tampilan baru** mengikuti contoh yang dipilih user: header
   gradien pastel biru ke peach dengan ikon amplop sendiri, tombol
   besar Semua Inbox dengan badge belum dibaca, Tambah Akun/Backup
-  berdampingan, kartu pilihan jumlah email dengan chip
-  1/2/3/5/10/20/50 (yang terpilih biru), bagian Akun Terhubung
+  berdampingan, satu tombol pilihan jumlah email
+  (mis. "Ambil email terakhir per akun: 5"); diklik baru muncul
+  pilihan angka 1/2/3/5/10/20/50 untuk dipilih, bagian Akun Terhubung
   dengan avatar inisial berwarna beda per akun dan badge merah
   muda, pratinjau email terbaru dari cache, daftar email dengan
   titik biru belum dibaca, waktu relatif (5 mnt, Kemarin), chip

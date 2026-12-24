@@ -1236,58 +1236,114 @@ private fun WhiteActionButton(
 /**
  * Pilihan jumlah email terakhir yang diambil per akun.
  * User bebas memilih 1, 2, 3, 5, 10, 20, atau 50; tidak dipatok.
+ * Tampilannya SATU tombol ringkas berisi pilihan saat ini;
+ * angka-angka pilihan baru muncul saat tombol itu diklik.
  */
 @Composable
 private fun FetchCountSelector(
     fetchCount: Int,
     onFetchCountChange: (Int) -> Unit
 ) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.72f)
-        ),
-        shape = RoundedCornerShape(22.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier.fillMaxWidth()
+    var showOptions by remember { mutableStateOf(false) }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .shadow(2.dp, RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(CardWhite)
+            .clickable { showOptions = true }
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(
-                "Ambil email terakhir per akun:",
-                fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink
+                "Ambil email terakhir per akun",
+                fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Ink,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(BlueGradient)
+                    .padding(horizontal = 16.dp, vertical = 7.dp)
             ) {
-                for (option in ImapClient.FETCH_OPTIONS) {
-                    val selected = option == fetchCount
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (selected) BlueGradient
-                                else androidx.compose.ui.graphics.Brush.linearGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.85f),
-                                        Color.White.copy(alpha = 0.85f)
-                                    )
-                                )
-                            )
-                            .clickable { onFetchCountChange(option) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "$option", fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selected) Color.White else InkSoft
-                        )
-                    }
-                }
+                Text(
+                    "$fetchCount  \u25BE",
+                    fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold,
+                    color = Color.White
+                )
             }
         }
+    }
+    if (showOptions) {
+        AlertDialog(
+            onDismissRequest = { showOptions = false },
+            title = { Text("Ambil email terakhir per akun") },
+            text = {
+                Column {
+                    Text(
+                        "Pilih berapa email terakhir yang diambil dari " +
+                            "tiap akun. Angka kecil lebih cepat, angka " +
+                            "besar menampilkan email yang lebih lama.",
+                        color = InkSoft, fontSize = 13.5.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    // Pilihan angka 1 / 2 / 3 / 5 / 10 / 20 / 50.
+                    val rows = ImapClient.FETCH_OPTIONS.chunked(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        for (row in rows) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                for (option in row) {
+                                    val selected = option == fetchCount
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(52.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                if (selected) BlueGradient
+                                                else androidx.compose.ui.graphics.Brush
+                                                    .linearGradient(
+                                                        listOf(
+                                                            Color(0xFFEAF3FC),
+                                                            Color(0xFFEAF3FC)
+                                                        )
+                                                    )
+                                            )
+                                            .clickable {
+                                                showOptions = false
+                                                onFetchCountChange(option)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            "$option", fontSize = 17.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (selected) Color.White
+                                            else Ink
+                                        )
+                                    }
+                                }
+                                // Jaga lebar chip baris terakhir tetap sama.
+                                repeat(4 - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOptions = false }) { Text("Tutup") }
+            }
+        )
     }
 }
 
