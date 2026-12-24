@@ -11,8 +11,8 @@ android {
         applicationId = "com.mrunited.gmailpisu"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.1.0"
     }
 
     // Dua aplikasi berdampingan di HP yang sama, seperti Musepisu 1 & 2:
@@ -70,6 +70,8 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    // Ikon Material inti saja (bukan extended) supaya APK tetap ringan.
+    implementation("androidx.compose.material:material-icons-core")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
     // Angus Mail: implementasi Jakarta Mail (IMAP/SMTP), lisensi EPL-2.0,

@@ -1,4 +1,4 @@
-# Gmailpisu 1.0.1 — Gmail multi-akun via IMAP + App Password
+# Gmailpisu 1.1.0 — Gmail multi-akun via IMAP + App Password
 
 Aplikasi Gmail multi-akun untuk HP Android + desktop Windows.
 Tampilan daftar akun seperti Musepisu: tambah akun, tap akun,
@@ -71,6 +71,45 @@ Mengambil 50 email sekaligus terasa lama, jadi jumlahnya sekarang
 - Tampilan inbox terakhir disimpan sebagai cache terenkripsi di
   perangkat (tanpa App Password), jadi membuka aplikasi lagi
   langsung tampil sambil refresh jalan di belakang.
+
+
+## Lebih kencang + tampilan baru (v1.1.0)
+
+- **Koneksi dipakai ulang**: koneksi IMAP per akun disimpan di pool
+  kecil (maksimal 4 akun) dan dipakai lagi antar refresh/buka
+  email, jadi handshake TLS + login tidak diulang tiap operasi.
+  Koneksi idle lebih dari 90 detik atau saat aplikasi ke
+  background ditutup; koneksi yang error dibuang dan disambung
+  baru. Tes koneksi saat tambah akun juga masuk pool, jadi inbox
+  pertama langsung memakai koneksi yang sama.
+- **Auto-refresh hemat**: Semua Inbox tetap refresh tiap 15 detik
+  saat terbuka, tapi sekarang cek sidik jari inbox (jumlah email +
+  UID terakhir) dulu. Kalau tidak ada email baru, tidak ada email
+  yang ditarik sama sekali. Refresh manual tetap menarik penuh.
+- **Tarikan lebih ringan**: header batch saja, isi teks hanya untuk
+  calon OTP dan dibatasi ukurannya, HTML/lampiran tidak ikut
+  ditarik saat menampilkan daftar, isi email ditarik per potongan.
+- **UI tidak menahan**: simpan state/cache dan enkripsi backup
+  jalan di thread latar; cache disimpan sekali sesudah jeda,
+  bukan tiap akun selesai refresh.
+- **Tampilan baru** mengikuti contoh yang dipilih user: header
+  gradien pastel biru ke peach dengan ikon amplop sendiri, tombol
+  besar Semua Inbox dengan badge belum dibaca, Tambah Akun/Backup
+  berdampingan, kartu pilihan jumlah email dengan chip
+  1/2/3/5/10/20/50 (yang terpilih biru), bagian Akun Terhubung
+  dengan avatar inisial berwarna beda per akun dan badge merah
+  muda, pratinjau email terbaru dari cache, daftar email dengan
+  titik biru belum dibaca, waktu relatif (5 mnt, Kemarin), chip
+  Kode OTP oranye dengan tombol Salin OTP, label akun berwarna
+  konsisten, skeleton loading, transisi layar halus, dan navigasi
+  bawah sederhana Beranda / Semua Inbox / Backup.
+- Format backup **tidak berubah** dan akun tersimpan tidak hilang:
+  install v1.1.0 menimpa versi lama, akun tetap, backup lama tetap
+  bisa diimport. Pilihan jumlah email tetap 1/2/3/5/10/20/50
+  default 5.
+- Minify/R8 tetap dimatikan dengan sengaja: Angus Mail menemukan
+  provider IMAP/SMTP lewat META-INF/services + refleksi, R8
+  berisiko membuangnya dan login gagal. Keandalan di atas ukuran.
 
 ## Backup pindah HP/desktop
 

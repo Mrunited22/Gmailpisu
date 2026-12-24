@@ -82,7 +82,7 @@ class Store(context: Context) {
                             put("from", msg.from)
                             put("to", msg.to)
                             put("subject", msg.subject)
-                            put("snippet", msg.snippet)
+                            put("snippet", msg.snippet.take(140))
                             put("date_millis", msg.dateMillis)
                             put("unread", msg.unread)
                             put("otp", msg.otpCode ?: "")
