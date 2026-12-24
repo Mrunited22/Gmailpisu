@@ -56,7 +56,8 @@ dependencies {
 
     // Angus Mail: implementasi Jakarta Mail (IMAP/SMTP), lisensi EPL-2.0,
     // jalan di Android API 19+. Login App Password, bukan OAuth.
-    implementation("jakarta.mail:jakarta.mail-api:2.1.3")
+    // org.eclipse.angus:jakarta.mail sudah berisi API + implementasi;
+    // jangan tambah jakarta.mail-api terpisah (duplicate class).
     implementation("org.eclipse.angus:jakarta.mail:2.0.5")
     implementation("jakarta.activation:jakarta.activation-api:2.1.3")
     implementation("org.eclipse.angus:angus-activation:2.0.3")
